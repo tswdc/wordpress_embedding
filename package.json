@@ -1,0 +1,30 @@
+{
+  "name": "wordpress-embedding-service",
+  "version": "1.0.0",
+  "description": "WordPress semantic search and embedding microservice with PostgreSQL pgvector",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "sync": "node scripts/sync.js",
+    "init-db": "node scripts/initDb.js",
+    "test": "node test/testSearch.js"
+  },
+  "keywords": [
+    "wordpress",
+    "embeddings",
+    "semantic-search",
+    "pgvector",
+    "postgresql"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "cheerio": "^1.0.0-rc.12",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "node-cron": "^3.0.3",
+    "pg": "^8.11.5",
+    "winston": "^3.13.0",
+    "winston-daily-rotate-file": "^5.0.0"
+  }
+}
