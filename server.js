@@ -63,6 +63,10 @@ app.get('/api/status', async (req, res) => {
             wordpress_api_url: config.WORDPRESS_API_URL,
             cron_schedule: config.SYNC_CRON,
             stats,
+            cache: {
+                query_vector_cache: embeddingClient.getQueryCacheStats(),
+                search_results_cache_size: searchService.searchCache.size
+            },
             sync: syncStatus
         });
     } catch (err) {
@@ -185,6 +189,14 @@ async function startServer() {
 
             // 3. Start background periodic scheduler
             scheduler.start();
+
+            // 4. Pre-warm embedding service and search pipeline in background
+            logger.info('Pre-warming embedding service and search pipeline...');
+            searchService.search('admission', { limit: 1 }).then((warmRes) => {
+                logger.info(`Warmup completed in ${warmRes.took_ms}ms.`);
+            }).catch(warmErr => {
+                logger.warn(`Warmup search notice: ${warmErr.message}`);
+            });
         });
     } catch (err) {
         logger.error(`Failed to start WordPress Semantic Search Service: ${err.message}`, { stack: err.stack });
