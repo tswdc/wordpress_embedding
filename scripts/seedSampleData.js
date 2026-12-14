@@ -48,6 +48,11 @@ const SAMPLE_POSTS = [
 ];
 
 async function seed() {
+    if (process.env.ALLOW_SAMPLE_SEED !== 'true') {
+        logger.warn('seedSampleData.js aborted: sample posts contain non-existent test URLs and must not be seeded into production. Set ALLOW_SAMPLE_SEED=true to override.');
+        return;
+    }
+
     console.log('Seeding sample posts and generating embeddings via microservice...');
     await db.initSchema();
 

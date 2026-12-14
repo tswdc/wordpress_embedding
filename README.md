@@ -20,7 +20,8 @@ WORDPRESS_API_URL=https://pharmacy.wu.ac.th
 WORDPRESS_TIMEOUT=500
 
 # Service Port
-PORT=8002
+PORT=8003
+HOST=127.0.0.1
 
 # PostgreSQL Database Configuration
 PSQL_HOST=127.0.0.1
@@ -56,7 +57,7 @@ LOG_LEVEL=info
 
 **Example Request:**
 ```bash
-curl "http://127.0.0.1:8002/api/search?q=หลักสูตรเภสัช&limit=2"
+curl "http://127.0.0.1:8003/api/search?q=หลักสูตรเภสัช&limit=2"
 ```
 
 #### `POST /api/search`

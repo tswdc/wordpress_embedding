@@ -8,16 +8,21 @@ const { searchService } = require('./lib/searchService');
 const { syncService } = require('./lib/syncService');
 const { scheduler } = require('./lib/scheduler');
 
+const crypto = require('crypto');
 const app = express();
 app.use(express.json());
 
-// Request logging middleware
+// Request logging and correlation ID middleware
 app.use((req, res, next) => {
+    const correlationId = req.headers['x-correlation-id'] || req.headers['x-request-id'] || crypto.randomUUID();
+    req.correlationId = correlationId;
+    res.setHeader('x-correlation-id', correlationId);
+
     const start = Date.now();
     res.on('finish', () => {
         const duration = Date.now() - start;
         if (req.path !== '/health') {
-            logger.info(`${req.method} ${req.originalUrl} -> ${res.statusCode} (${duration}ms)`);
+            logger.info(`[${correlationId}] ${req.method} ${req.originalUrl} -> ${res.statusCode} (${duration}ms)`);
         }
     });
     next();
@@ -90,7 +95,8 @@ app.get('/api/search', async (req, res) => {
         const results = await searchService.search(query, {
             limit: req.query.limit,
             type: req.query.type,
-            threshold: req.query.threshold ? parseFloat(req.query.threshold) : undefined
+            threshold: req.query.threshold ? parseFloat(req.query.threshold) : undefined,
+            correlationId: req.correlationId
         });
 
         res.json(results);
@@ -115,7 +121,8 @@ app.post('/api/search', async (req, res) => {
         const results = await searchService.search(query, {
             limit,
             type,
-            threshold: typeof threshold === 'number' ? threshold : undefined
+            threshold: typeof threshold === 'number' ? threshold : undefined,
+            correlationId: req.correlationId
         });
 
         res.json(results);
@@ -177,9 +184,9 @@ async function startServer() {
 
         // 2. Start HTTP server
         const port = config.PORT;
-        app.listen(port, () => {
+        app.listen(port, config.HOST, () => {
             logger.info(`=======================================================`);
-            logger.info(`WordPress Semantic Search Service running on port ${port}`);
+            logger.info(`WordPress Semantic Search Service running on ${config.HOST}:${port}`);
             logger.info(`WordPress Target: ${config.WORDPRESS_API_URL}`);
             logger.info(`Embedding Microservice: ${config.EMBEDDING_API_URL}`);
             logger.info(`PostgreSQL DB: ${config.PSQL_DB} (user: ${config.PSQL_USER})`);
