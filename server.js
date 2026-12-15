@@ -10,10 +10,15 @@ const { scheduler } = require('./lib/scheduler');
 
 const crypto = require('crypto');
 const app = express();
-app.use(express.json());
+app.disable('x-powered-by');
+app.use(express.json({ limit: '1mb' }));
 
-// Request logging and correlation ID middleware
+// Security headers & request logging with correlation ID
 app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+
     const correlationId = req.headers['x-correlation-id'] || req.headers['x-request-id'] || crypto.randomUUID();
     req.correlationId = correlationId;
     res.setHeader('x-correlation-id', correlationId);
@@ -27,6 +32,38 @@ app.use((req, res, next) => {
     });
     next();
 });
+
+function requireSyncAuth(req, res, next) {
+    const configuredKey = (config.API_KEY || '').trim();
+    if (configuredKey) {
+        let supplied = req.headers['x-api-key'] || req.headers['x-internal-api-key'];
+        if (Array.isArray(supplied)) supplied = supplied[0];
+        if (!supplied && typeof req.headers.authorization === 'string') {
+            const authHeader = req.headers.authorization.trim();
+            if (/^bearer\s+/i.test(authHeader)) {
+                supplied = authHeader.replace(/^bearer\s+/i, '').trim();
+            }
+        }
+        if (typeof supplied === 'string' && supplied.length > 0) {
+            const bufA = Buffer.from(supplied, 'utf8');
+            const bufB = Buffer.from(configuredKey, 'utf8');
+            if (bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB)) {
+                return next();
+            }
+        }
+        return res.status(401).json({ success: false, error: 'Unauthorized' });
+    }
+
+    if (req.headers['x-forwarded-for']) {
+        return res.status(403).json({ success: false, error: 'Forbidden' });
+    }
+    const remoteAddr = req.socket?.remoteAddress || '';
+    const isLoopback = remoteAddr === '127.0.0.1' || remoteAddr === '::1' || remoteAddr === '::ffff:127.0.0.1';
+    if (!isLoopback) {
+        return res.status(403).json({ success: false, error: 'Forbidden' });
+    }
+    return next();
+}
 
 // Health check endpoint
 app.get('/health', async (req, res) => {
@@ -134,7 +171,7 @@ app.post('/api/search', async (req, res) => {
 
 // Trigger WordPress Content Sync
 // Body/Query: { force?: boolean, async?: boolean }
-app.post('/api/sync', async (req, res) => {
+app.post('/api/sync', requireSyncAuth, async (req, res) => {
     const force = req.body?.force === true || req.query.force === 'true';
     const isAsync = req.body?.async !== false && req.query.async !== 'false';
 
@@ -176,6 +213,27 @@ app.get('/api/sync/status', (req, res) => {
     });
 });
 
+let httpServer = null;
+let shuttingDown = false;
+
+async function shutdown(signal = 'SIGTERM') {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    logger.info(`${signal} received, shutting down WordPress Semantic Search Service...`);
+
+    try {
+        scheduler.stop();
+        if (httpServer) {
+            await new Promise((resolve) => httpServer.close(() => resolve()));
+        }
+        await db.close();
+        process.exit(0);
+    } catch (err) {
+        logger.error(`Error during shutdown: ${err.message}`);
+        process.exit(1);
+    }
+}
+
 // Initialize database schema and start server
 async function startServer() {
     try {
@@ -184,7 +242,7 @@ async function startServer() {
 
         // 2. Start HTTP server
         const port = config.PORT;
-        app.listen(port, config.HOST, () => {
+        httpServer = app.listen(port, config.HOST, () => {
             logger.info(`=======================================================`);
             logger.info(`WordPress Semantic Search Service running on ${config.HOST}:${port}`);
             logger.info(`WordPress Target: ${config.WORDPRESS_API_URL}`);
@@ -210,5 +268,8 @@ async function startServer() {
         process.exit(1);
     }
 }
+
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
 
 startServer();

@@ -27,7 +27,7 @@ HOST=127.0.0.1
 PSQL_HOST=127.0.0.1
 PSQL_PORT=5432
 PSQL_USER=chatbot
-PSQL_PASS=REDACTED_PSQL_PASS
+PSQL_PASS=your_postgres_password
 PSQL_DB=wp_embedding
 
 # Existing Embedding Microservice (port 8001)
